@@ -27,29 +27,6 @@ if (!version_num %in% stable_versions)
 # Clear global environment
 rm(list = ls())
 
-# ---- Source files ----
-
-# Scripts that should not be sourced
-no_src = c(
-  "launch.R", 
-  "config/dependencies.R",
-  "shared/submit.R")
-
-# All R files, and those to source
-all_files = list.files(pattern = ".+\\.R$", recursive = TRUE)
-src_files = setdiff(all_files, no_src)
-
-# Source each of these files
-for (file in src_files)
-  source(file)
-
-# All C++ files- we'll load each one
-cpp_files = list.files(pattern = ".+\\.cpp$", recursive = TRUE)
-
-# Source each of these files
-for (file in cpp_files)
-  sourceCpp(file)
-
 # ---- Define packages ----
 
 # Complete list of all packages required for this project
@@ -101,7 +78,7 @@ packages = c(
 # "RColorBrewer")   # Colour palettes
 
 # List of all packages only available from github
-# gh_packages = c("eliocamp/tagger")
+gh_packages = NULL # c("eliocamp/tagger")
 
 # ---- Install and/or load packages with pacman ----
 
@@ -121,7 +98,31 @@ library(pacman)
 pacman::p_load(char = packages)
 
 # Same for github packages
-# pacman::p_load_gh(gh_packages)
+if (length(gh_packages) > 0)
+  pacman::p_load_gh(gh_packages)
+
+# ---- Source files ----
+
+# Scripts that should not be sourced
+no_src = c(
+  "launch.R", 
+  "config/dependencies.R",
+  "shared/submit.R")
+
+# All R files, and those to source
+all_files = list.files(pattern = ".+\\.R$", recursive = TRUE)
+src_files = setdiff(all_files, no_src)
+
+# Source each of these files
+for (file in src_files)
+  source(file)
+
+# All C++ files- we'll load each one
+cpp_files = list.files(pattern = ".+\\.cpp$", recursive = TRUE)
+
+# Source each of these files
+for (file in cpp_files)
+  sourceCpp(file)
 
 # ---- Redefine or unmask particular functions ----
 
@@ -131,7 +132,6 @@ filter  = dplyr::filter
 rename  = dplyr::rename
 recode  = dplyr::recode
 count   = dplyr::count
-union   = dplyr::union
 predict = stats::predict
 
 # ---- Clean up ----

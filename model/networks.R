@@ -339,17 +339,19 @@ create_age = function(p, ppl) {
   alter_cell = rep(1 : length(polymod_age_groups), times = length(polymod_age_groups))
   
   # Pre-allocate edgelist
-  n_contacts   = round(p$population_size * p$contacts / 2)
-  elist = data.table(ego_age_group   = integer(n_contacts), 
-                     alter_age_group = integer(n_contacts), 
-                     from            = integer(n_contacts), 
-                     to              = integer(n_contacts))
+  n_contacts = round(p$population_size * p$contacts / 2)
+  elist = data.table(
+    ego_age_group   = integer(n_contacts), 
+    alter_age_group = integer(n_contacts), 
+    from            = integer(n_contacts), 
+    to              = integer(n_contacts))
   
   # Sample contacts
-  realized_contacts = sample(x = 1 : length(contact_probs), 
-                             size = n_contacts, 
-                             prob = contact_probs, 
-                             replace = TRUE)
+  realized_contacts = sample(
+    x = 1 : length(contact_probs), 
+    size = n_contacts, 
+    prob = contact_probs, 
+    replace = TRUE)
   
   # Assign the age groups per contacts to the edgelist
   elist[, ego_age_group   := ego_cell[realized_contacts]]
@@ -384,9 +386,10 @@ create_random = function(p, ppl) {
   n_edges = round(p$population_size * p$contacts / 2)
   
   # Generate simple network
-  network = play_erdos_renyi(n = p$population_size, 
-                             m = n_edges, 
-                             directed = FALSE)
+  network = play_gnm(
+    n = p$population_size, 
+    m = n_edges, 
+    directed = FALSE)
   
   # Format edges into a datatable - this is what we really need
   network_df = network %>% 
@@ -394,8 +397,9 @@ create_random = function(p, ppl) {
     as.data.table()
   
   # Repeat pair-wise so all contacts are double directed
-  reverse_df = data.table(from = network_df$to,
-                          to   = network_df$from)
+  reverse_df = data.table(
+    from = network_df$to,
+    to   = network_df$from)
   
   # Bind into single datatable
   elist = rbind(network_df, reverse_df)
@@ -437,9 +441,10 @@ age_correction_factor = function(p, ppl, elist) {
   age_correction = (1 - age_df$n_contacts / mean(age_df$n_contacts)) + 1  # See fn_prognosis to see this in action
   
   # Append output details to a list
-  network = list(edge_list      = elist, 
-                 age_contacts   = age_contacts, 
-                 age_correction = age_correction)
+  network = list(
+    edge_list      = elist, 
+    age_contacts   = age_contacts, 
+    age_correction = age_correction)
   
   return(network)
 }
@@ -453,15 +458,17 @@ load_polymod = function(p, age_bins = p$ages) {
   #
   # NOTE: The contact_matrix function complains when all_ages are not consistent with it's data, however it performs
   #       interpolation between ages to prevent data loss. We therefore justify the use of suppressWarnings here.
-  polymod_data = contact_matrix(survey     = polymod, 
-                                countries  = p$contact_matrix_countries, 
-                                age.limits = age_bins, 
-                                symmetric  = TRUE, 
-                                quiet      = TRUE) %>% suppressWarnings()
+  polymod_data = contact_matrix(
+    survey     = polymod, 
+    countries  = p$contact_matrix_countries, 
+    age.limits = age_bins, 
+    symmetric  = TRUE, 
+    quiet      = TRUE) %>% suppressWarnings()
   
   # Convert matrix to datatable and store along with age group pop sizes
-  polymod = list(matrix   = data.table(polymod_data$matrix), 
-                 pop_size = polymod_data$demography$population)
+  polymod = list(
+    matrix   = data.table(polymod_data$matrix), 
+    pop_size = polymod_data$demography$population)
   
   return(polymod)
 }
