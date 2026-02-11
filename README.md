@@ -89,9 +89,9 @@ Note that adaptive sampling can be performed multiple times if desired (set `ada
 
 ## Parallel computing
 
-Due to the potentially large number of individual-based model simulations required in 'steps' 1 and 2, it is necessary for OpenCOVID to be run using parallel computing. Ideally this would be done on a cluster computing framework. 
+Due to the potentially large number of individual-based model simulations required in 'steps' 1 and 2, it is necessary for OpenRSV to be run using parallel computing. Ideally this would be done on a cluster computing framework. 
 
-Out of the box, OpenCOVID uses the UniBas (University of Basel) cluster to run simulations in parallel. To run the full model pipeline outside of the University of Basel network, you will first need to configure parallel simulations, ideally on a cluster. 
+Out of the box, OpenRSV uses the UniBas (University of Basel) cluster to run simulations in parallel. To run the full model pipeline outside of the University of Basel network, you will first need to configure parallel simulations, ideally on a cluster. 
 
 Note that step 0 simulates the model locally (as this is just one single simulation), and therefore does not require parallel computing.
 
