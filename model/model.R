@@ -38,16 +38,16 @@ model = function(scenario, seed = NA, fit = NULL, uncert = NULL, do_plot = FALSE
   if (verbose != "none") message(" - Running model")
   
   # Generate people datatable
-  ppl_df = create_ppl(p, verbose = verbose)
+  ppl_init = create_ppl(p, verbose = verbose)
   
   # Generate full contact network outside of main model loop (see networks.R)
-  network = create_network(p, ppl_df, do_plot, verbose)
+  network = create_network(p, ppl_init, do_plot, verbose)
   
   # Initialise infections/vaccinations
-  ppl_df = initiate_epidemic(p, ppl_df)
+  ppl_init = initiate_epidemic(p, ppl_init)
   
   # Calculate number of people in each vaccine prioirty group outside of main loop
-  # n_priority_group = ppl_df %>%
+  # n_priority_group = ppl_init %>%
   #   count(priority_group) %>%
   #   left_join(p$priority_groups[, .(id, priority)], 
   #             by = c("priority_group" = "id")) %>% 
@@ -65,15 +65,21 @@ model = function(scenario, seed = NA, fit = NULL, uncert = NULL, do_plot = FALSE
   # Preallocate model output datatable (denoted 'm' for short)
   m = preallocate_output(p)
   
+  # Map days to indices - used for speed ups in update_output()
+  #
+  # TODO: Implement - feed into update_output and directly index
+  time_map = split(which(!is.na(m$day)), m$day[!is.na(m$day)])
+  
   # Initiate list for collecting key epidemiological statistics
   epi_stats = list(incidence = rep(0, p$n_days))
   
   # Preallocate list for healthcare and intervention costs
-  cost_units = list(# vaccine   = rep(0, p$n_days),
-                    # prep      = rep(0, p$n_days),
-                    # treatment = rep(0, p$n_days),
-                    hospital  = rep(0, p$n_days))
-                    # icu       = rep(0, p$n_days))
+  cost_units = list(
+    # vaccine   = rep(0, p$n_days),
+    # prep      = rep(0, p$n_days),
+    # treatment = rep(0, p$n_days),
+    hospital  = rep(0, p$n_days))
+    # icu       = rep(0, p$n_days))
   
   # ---- Main model loop ----
   
@@ -92,7 +98,7 @@ model = function(scenario, seed = NA, fit = NULL, uncert = NULL, do_plot = FALSE
       message("   - Simulating day ", i)
     
     # Copy people datatable for the next time step
-    ppl = data.table::copy(ppl_df)
+    ppl = data.table::copy(ppl_init)
     
     # Calculate basic epidemiological indicators
     list[m, epi_stats] = fn_epi_stats(m, p, ppl, epi_stats, states, i)
@@ -101,6 +107,8 @@ model = function(scenario, seed = NA, fit = NULL, uncert = NULL, do_plot = FALSE
     
     # Calculate which infected-susceptible contacts lead to transmission
     list[m, ppl, id] = fn_transmission(m, p, ppl, network, epi_stats, i)
+    
+    browser()
     
     # Import infections acquired elsewhere
     list[m, ppl, id] = fn_importation(m, p, ppl, epi_stats, id, i)
@@ -145,7 +153,7 @@ model = function(scenario, seed = NA, fit = NULL, uncert = NULL, do_plot = FALSE
     list[m, ppl] = fn_ageing(m, p, ppl, i)
     
     # Update ppl datatable
-    ppl_df = data.table::copy(ppl)
+    ppl_init = data.table::copy(ppl)
     
     # Update progress bar
     if (verbose == "bar") 
@@ -475,26 +483,27 @@ preallocate_output = function(p) {
     
     # Full factorial expansion of metrics that use this grouping over time
     m_id = paste0(this_grouping, "_temporal")
-    m[[m_id]] = expand_grid(metric   = metrics_temporal, 
-                            day      = 1 : p$n_days, 
-                            group    = stratify_grouping, 
-                            grouping = this_grouping)
+    m[[m_id]] = expand_grid(
+      metric   = metrics_temporal, 
+      day      = 1 : p$n_days, 
+      group    = stratify_grouping, 
+      grouping = this_grouping)
     
     # Full factorial expansion of metrics that use this grouping (no time index)
     m_id = paste0(this_grouping, "_single")
-    m[[m_id]] = expand_grid(metric   = metrics_single, 
-                            day      = NA, 
-                            group    = stratify_grouping, 
-                            grouping = this_grouping)
+    m[[m_id]] = expand_grid(
+      metric   = metrics_single, 
+      day      = NA, 
+      group    = stratify_grouping, 
+      grouping = this_grouping)
   }
   
   # Bind into single dataframe
   m = rbindlist(m) %>%
-    mutate(metric = factor(metric, levels = metrics$metric)) %>%
-    arrange(metric, grouping, day, group)
-  
-  # Preallocate column for model ouput
-  m$value = 0
+    mutate(metric = factor(metric, levels = metrics$metric)) %>% 
+           # day    = factor(day, exclude = NULL)) %>%
+    arrange(metric, grouping, day, group) %>%
+    mutate(value = 0)
   
   return(m)
 }
@@ -507,22 +516,34 @@ update_output = function(m, p, day_idx, update_metric, to_count, denom = 1) {
   # All groupings to disaggregate by for this metric
   metric_groupings = p$metrics$groupings[names(p$metrics$groupings) == update_metric]
   
+  # Standard indexing of this day and this metric
+  i = which(m$day == day_idx)
+  j = i[m$metric[i] == update_metric]
+  
   # Iterate through the groupings
   for (this_grouping in metric_groupings) {
     
     # For metrics with no possible disaggregation...
     if (this_grouping == "na") {
       
-      # ... append single value
+      # Append single value
       metric_count = to_count / denom
-      m[metric == update_metric & day == day_idx & is.na(group), value := metric_count]
+      
+      # Determine indices and apply to datatable
+      k = j[is.na(m$group[j])]
+      if (length(k) > 0)
+        set(m, i = k, j = "value", value = metric_count)
       
       # For metrics we have chosen not to disaggregate...
     } else if (this_grouping == "none") {
       
-      # ... count all values
-      metric_count = to_count[, .N] / as.data.table(denom)[, .N]
-      m[metric == update_metric & day == day_idx & is.na(group), value := metric_count]
+      # Count all values
+      metric_count = nrow(to_count) / nrow(as.data.table(denom))
+      
+      # Determine indices and apply to datatable
+      k = j[is.na(m$group[j])]
+      if (length(k) > 0)
+        set(m, i = k, j = "value", value = metric_count)
       
     } else {  # Otherwise we want to count each grouping
       
@@ -543,12 +564,12 @@ update_output = function(m, p, day_idx, update_metric, to_count, denom = 1) {
           stop("Denominator must be a dataframe if counting metrics by group")
       }
       
-      # Insert these grouped values into output datatable
-      m[metric     == update_metric &      # This metric
-          day      == day_idx &            # This time step
-          grouping == this_grouping &      # This grouping
-          group %in% names(metric_count),  # This subset of 'groups'
-        value := metric_count]
+      # Determine indices
+      k = j[m$grouping[j] == this_grouping]       # This grouping
+      l = k[m$group[k] %in% names(metric_count)]  # This subset of 'groups'
+      
+      # Insert grouped values into output datatable
+      set(m, i = l, j = "value", value = metric_count)
     }
   }
   
@@ -942,15 +963,17 @@ fn_importation = function(m, p, ppl, epi_stats, id, day_idx) {
   n_imports = ceiling(p$import_constant * length(epi_stats$all_susceptible))
   
   # Sample indices - random for now, but may want to consider other factors later
-  id$import = sample_vec(x    = epi_stats$all_susceptible, 
-                         size = n_imports, 
-                         prob = 1 - epi_stats$susceptible_immunity)
+  id$import = sample_vec(
+    x    = epi_stats$all_susceptible, 
+    size = n_imports, 
+    prob = 1 - epi_stats$susceptible_immunity)
   
   # Select virus variants for these individuals based on the proportion currently in circulation
-  # apply_variant = sample_vec(x    = p$variants$id, 
-  #                            size = n_imports, 
-  #                            prob = epi_stats$variant_prevalence, 
-  #                            replace = TRUE)
+  # apply_variant = sample_vec(
+  #   x    = p$variants$id,
+  #   size = n_imports,
+  #   prob = epi_stats$variant_prevalence,
+  #   replace = TRUE)
   
   # Begin infections for these people
   ppl = fn_begin_infection(p, ppl, id$import) #, apply_variant)
@@ -1050,6 +1073,8 @@ fn_begin_infection = function(p, ppl, id) { #, apply_variant) {
   # Sample a prognosis for each infected individual
   ppl[id, prognosis_state := fn_prognosis(p, ppl[id, ])]
   
+  browser()
+  
   # All newly infected people go to the latent phase
   ppl[id, disease_state := "latent"]
   
@@ -1090,8 +1115,11 @@ fn_prognosis = function(p, new_infected) {
   #          value = value * (1 - disease_blocking)) %>%
   #   select(id, state, value)
   
+  browser()
+  
   # Mulitply severity factors by baseline age-related prognosis probabilities
   prognosis_df = new_infected %>% 
+    # lazy_dt() %>%
     select(id, age) %>% #, comorbidities) %>% 
     # mutate(age = pmin(age + comorbidities * 10, max(p$ages))) %>%  # Comorbidity effect
     left_join(p$prognosis$age, by = "age",  # Age-related prognosis 
@@ -1114,6 +1142,7 @@ fn_prognosis = function(p, new_infected) {
   
   # Use this random number to select a prognosis for each person
   prognosis = prognosis_df %>%
+    lazy_dt() %>%
     left_join(y  = rand_df, 
               by = "id") %>%
     filter(value > rand) %>%
@@ -1365,6 +1394,8 @@ fn_vaccine_count = function(m, p, ppl, day_idx, cost_units) {
   
   # Total number of people eligible for vaccination (used as denominator)
   vaccine_elig = ppl[priority_group != "none", ]
+  
+  browser()
   
   # Vaccine coverage, using both those eligible and total pop as the denominator
   m = update_output(m, p, day_idx, "vaccine_coverage",     vaccine_total, denom = vaccine_elig)

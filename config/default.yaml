@@ -58,7 +58,7 @@ contacts: 10.0
 # Network structure
 #
 # OPTIONS: "random", "age", or "layers"
-network_structure: "random"
+network_structure: "age"
 
 # Network layers - only relevant if network structure is set to "layers"
 #

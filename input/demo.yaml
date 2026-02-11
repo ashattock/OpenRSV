@@ -9,7 +9,7 @@ n_days: 760
 population_size: 10000
 
 # Proportion of population previously infected
-previously_infected: 0.02
+previously_infected: 0.3
 
 # An alternative scenario
 # scenarios:

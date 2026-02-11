@@ -53,7 +53,7 @@ packages = c(
   # "akima",          # Bivariate interpolation
   "tidygraph",      # Out of the box network solutions
   # "widyr",          # Compile network properties
-  # "socialmixr",     # Age structured contact matrixes from POLYMOD
+  "socialmixr",     # Age structured contact matrixes from POLYMOD
   "wrswoR",         # Fast weighted integer sampling without replacement
   # "phonenumber",    # Letter to number conversion
   # "progress",       # Progress bar

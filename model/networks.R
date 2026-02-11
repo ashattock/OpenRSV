@@ -462,8 +462,10 @@ load_polymod = function(p, age_bins = p$ages) {
     survey     = polymod, 
     countries  = p$contact_matrix_countries, 
     age.limits = age_bins, 
-    symmetric  = TRUE, 
-    quiet      = TRUE) %>% suppressWarnings()
+    symmetric  = TRUE,
+    missing.contact.age     = "remove",
+    missing.participant.age = "remove") %>% 
+    suppressWarnings()
   
   # Convert matrix to datatable and store along with age group pop sizes
   polymod = list(
